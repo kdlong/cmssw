@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <string>
+#include <tuple>
+#include <utility>
+#include <variant>
 #include <vector>
 
 GenWeightInfoProduct::GenWeightInfoProduct(const gen::WeightGroupInfoContainer& weightGroups) {
@@ -9,21 +12,45 @@ GenWeightInfoProduct::GenWeightInfoProduct(const gen::WeightGroupInfoContainer& 
     addWeightGroupInfo(group);
 }
 
-const gen::WeightGroupInfo& GenWeightInfoProduct::group(size_t index) const {
-  const auto& location = order_.at(index);
-  switch (location.type) {
-    case gen::WeightType::kScaleWeights:
-      return scaleGroups_.at(location.index);
-    case gen::WeightType::kPdfWeights:
-      return pdfGroups_.at(location.index);
-    case gen::WeightType::kMEParamWeights:
-      return meParamGroups_.at(location.index);
-    case gen::WeightType::kPartonShowerWeights:
-      return partonShowerGroups_.at(location.index);
-    case gen::WeightType::kUnknownWeights:
-      return unknownGroups_.at(location.index);
+namespace {
+  // allGroups() must hold one vector per alternative of gen::WeightGroup, in the same order, and each
+  // alternative must have its own weight type
+  template <typename Groups, size_t... I>
+  constexpr bool matchesWeightGroupVariant(std::index_sequence<I...>) {
+    return std::tuple_size_v<Groups> == std::variant_size_v<gen::WeightGroup> &&
+           (std::is_same_v<std::decay_t<std::tuple_element_t<I, Groups>>,
+                           std::vector<std::variant_alternative_t<I, gen::WeightGroup>>> &&
+            ...);
   }
-  throw cms::Exception("GenWeightInfoProduct") << "Weight group " << index << " has an invalid type";
+  template <size_t... I>
+  constexpr bool distinctWeightTypes(std::index_sequence<I...>) {
+    constexpr gen::WeightType types[] = {std::variant_alternative_t<I, gen::WeightGroup>::kWeightType...};
+    for (size_t i = 0; i < sizeof...(I); i++)
+      for (size_t j = i + 1; j < sizeof...(I); j++)
+        if (types[i] == types[j])
+          return false;
+    return true;
+  }
+}  // namespace
+
+const gen::WeightGroupInfo& GenWeightInfoProduct::group(size_t index) const {
+  constexpr auto alternatives = std::make_index_sequence<std::variant_size_v<gen::WeightGroup>>{};
+  static_assert(matchesWeightGroupVariant<decltype(allGroups(*this))>(alternatives),
+                "allGroups() must list one vector per gen::WeightGroup alternative, in the same order");
+  static_assert(distinctWeightTypes(alternatives), "Each weight group class needs its own kWeightType");
+
+  const auto& location = order_.at(index);
+  const gen::WeightGroupInfo* found = nullptr;
+  std::apply(
+      [&](const auto&... groups) {
+        ((std::decay_t<decltype(groups)>::value_type::kWeightType == location.type &&
+          (found = &groups.at(location.index))) ||
+         ...);
+      },
+      allGroups(*this));
+  if (!found)
+    throw cms::Exception("GenWeightInfoProduct") << "Weight group " << index << " has an invalid type";
+  return *found;
 }
 
 const int GenWeightInfoProduct::numberOfFilledGroups() const {
@@ -125,8 +152,8 @@ void GenWeightInfoProduct::addWeightGroupInfo(const gen::WeightGroup& info) {
   std::visit(
       [this](const auto& group) {
         using T = std::decay_t<decltype(group)>;
-        auto& groups = groupsOfType<T>(*this);
-        order_.push_back({weightTypeOf<T>(), static_cast<uint32_t>(groups.size())});
+        auto& groups = groupsOfType<T>();
+        order_.push_back({T::kWeightType, static_cast<uint32_t>(groups.size())});
         groups.push_back(group);
       },
       info);

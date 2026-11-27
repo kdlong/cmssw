@@ -6,13 +6,14 @@
 namespace gen {
   class UnknownWeightGroupInfo : public WeightGroupInfo {
   public:
-    UnknownWeightGroupInfo() : WeightGroupInfo() { weightType_ = WeightType::kUnknownWeights; }
+    static constexpr WeightType kWeightType = WeightType::kUnknownWeights;
+    UnknownWeightGroupInfo() : WeightGroupInfo() { weightType_ = kWeightType; }
     UnknownWeightGroupInfo(std::string header, std::string name) : WeightGroupInfo(header, name) {
-      weightType_ = WeightType::kUnknownWeights;
+      weightType_ = kWeightType;
       isWellFormed_ = false;
     }
     UnknownWeightGroupInfo(std::string header) : WeightGroupInfo(header) {
-      weightType_ = WeightType::kUnknownWeights;
+      weightType_ = kWeightType;
       isWellFormed_ = false;
     }
   };

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -73,11 +74,22 @@ public:
 
 private:
   const gen::WeightGroupInfo& group(size_t index) const;
+  // The per-type vectors, in the order of the alternatives of gen::WeightGroup. This is the only
+  // place that lists them: the lookups by type are built on it. Static so that one list serves both
+  // the const and the non-const access
+  template <typename Self>
+  static auto allGroups(Self& self) {
+    return std::tie(
+        self.unknownGroups_, self.scaleGroups_, self.pdfGroups_, self.meParamGroups_, self.partonShowerGroups_);
+  }
   template <typename T>
-  static constexpr gen::WeightType weightTypeOf();
-  // Shared by the const and non-const access to the per-type vectors
-  template <typename T, typename Self>
-  static auto& groupsOfType(Self& self);
+  std::vector<T>& groupsOfType() {
+    return std::get<std::vector<T>&>(allGroups(*this));
+  }
+  template <typename T>
+  const std::vector<T>& groupsOfType() const {
+    return std::get<const std::vector<T>&>(allGroups(*this));
+  }
 
   // The groups are stored by type; order_ gives their position in the event weight vector
   std::vector<gen::UnknownWeightGroupInfo> unknownGroups_;
@@ -90,42 +102,10 @@ private:
 };
 
 template <typename T>
-constexpr gen::WeightType GenWeightInfoProduct::weightTypeOf() {
-  if constexpr (std::is_same_v<T, gen::UnknownWeightGroupInfo>)
-    return gen::WeightType::kUnknownWeights;
-  else if constexpr (std::is_same_v<T, gen::ScaleWeightGroupInfo>)
-    return gen::WeightType::kScaleWeights;
-  else if constexpr (std::is_same_v<T, gen::PdfWeightGroupInfo>)
-    return gen::WeightType::kPdfWeights;
-  else if constexpr (std::is_same_v<T, gen::MEParamWeightGroupInfo>)
-    return gen::WeightType::kMEParamWeights;
-  else {
-    static_assert(std::is_same_v<T, gen::PartonShowerWeightGroupInfo>, "Not a weight group type");
-    return gen::WeightType::kPartonShowerWeights;
-  }
-}
-
-template <typename T, typename Self>
-auto& GenWeightInfoProduct::groupsOfType(Self& self) {
-  if constexpr (std::is_same_v<T, gen::UnknownWeightGroupInfo>)
-    return self.unknownGroups_;
-  else if constexpr (std::is_same_v<T, gen::ScaleWeightGroupInfo>)
-    return self.scaleGroups_;
-  else if constexpr (std::is_same_v<T, gen::PdfWeightGroupInfo>)
-    return self.pdfGroups_;
-  else if constexpr (std::is_same_v<T, gen::MEParamWeightGroupInfo>)
-    return self.meParamGroups_;
-  else {
-    static_assert(std::is_same_v<T, gen::PartonShowerWeightGroupInfo>, "Not a weight group type");
-    return self.partonShowerGroups_;
-  }
-}
-
-template <typename T>
 const T& GenWeightInfoProduct::weightGroup(size_t index) const {
-  if (index >= order_.size() || order_[index].type != weightTypeOf<T>())
+  if (index >= order_.size() || order_[index].type != T::kWeightType)
     throw cms::Exception("GenWeightInfoProduct") << "Weight group " << index << " is not of the requested type";
-  return groupsOfType<T>(*this).at(order_[index].index);
+  return groupsOfType<T>().at(order_[index].index);
 }
 
 #endif  // SimDataFormats_GeneratorProducts_GenWeightInfoProduct_h

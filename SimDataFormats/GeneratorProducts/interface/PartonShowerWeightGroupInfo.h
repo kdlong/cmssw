@@ -9,6 +9,7 @@ namespace gen {
 
   class PartonShowerWeightGroupInfo : public WeightGroupInfo {
   public:
+    static constexpr WeightType kWeightType = WeightType::kPartonShowerWeights;
     PartonShowerWeightGroupInfo() : PartonShowerWeightGroupInfo("") {}
     PartonShowerWeightGroupInfo(std::string header, std::string name);
     PartonShowerWeightGroupInfo(std::string header) : PartonShowerWeightGroupInfo(header, header) {}
