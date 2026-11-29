@@ -27,19 +27,16 @@ namespace nanoaod {
       const auto varied = std::find_if(groups.begin(), groups.end(), hasPdfUncertaintyVariations);
       if (varied != groups.end())
         return {*varied};
-      if (fallbackToFirstPDF && !pdfIds.empty()) {
-        const auto available = info.weightGroupsAndIndicesByType(gen::WeightType::kPdfWeights, -1);
-        const auto fallback = std::find_if(available.begin(), available.end(), hasPdfUncertaintyVariations);
-        if (fallback != available.end())
-          return {*fallback};
-      }
     }
-    if (groups.empty() && fallbackToFirstPDF && !pdfIds.empty()) {
+    // Fall back outside pdfIds when none of them match or, in priority mode, when the matches are all
+    // central-only. Prefer a group with uncertainty variations, in header order; the first PDF group is
+    // only taken if nothing matched.
+    if (fallbackToFirstPDF && !pdfIds.empty() && (groups.empty() || maxGroups == 1)) {
       const auto available = info.weightGroupsAndIndicesByType(gen::WeightType::kPdfWeights, -1);
       const auto varied = std::find_if(available.begin(), available.end(), hasPdfUncertaintyVariations);
       if (varied != available.end())
         groups = {*varied};
-      else if (!available.empty())
+      else if (groups.empty() && !available.empty())
         groups = {available.front()};
     }
     if (groups.size() > maxGroups)
