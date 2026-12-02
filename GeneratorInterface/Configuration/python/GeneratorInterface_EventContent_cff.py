@@ -18,6 +18,7 @@ GeneratorInterfaceRAW = cms.PSet(
         'keep GenLumiInfoHeader_generator_*_*',
         'keep GenLumiInfoProduct_generator_*_*',
         'keep GenEventInfoProduct_generator_*_*',
+        'keep GenEventInfoProduct_genWeights_*_*',
         'keep edmHepMCProduct_generatorSmeared_*_*',
         'keep edmHepMCProduct_LHCTransport_*_*',
         'keep GenWeightProduct_lheWeights_*_*',
@@ -38,6 +39,7 @@ GeneratorInterfaceRECO = cms.PSet(
         'keep GenLumiInfoHeader_generator_*_*',
         'keep GenLumiInfoProduct_generator_*_*',
         'keep GenEventInfoProduct_generator_*_*',
+        'keep GenEventInfoProduct_genWeights_*_*',
         'keep edmHepMCProduct_generatorSmeared_*_*',
         'keep edmHepMCProduct_LHCTransport_*_*',
         'keep GenWeightProduct_lheWeights_*_*',
@@ -58,6 +60,7 @@ GeneratorInterfaceAOD = cms.PSet(
         'keep GenLumiInfoHeader_generator_*_*',
         'keep GenLumiInfoProduct_generator_*_*',
         'keep GenEventInfoProduct_generator_*_*',
+        'keep GenEventInfoProduct_genWeights_*_*',
         'keep GenWeightProduct_lheWeights_*_*',
         'keep GenWeightProduct_genWeights_*_*',
         'keep GenWeightInfoProduct_lheWeights_*_*',
@@ -66,3 +69,24 @@ GeneratorInterfaceAOD = cms.PSet(
         'keep *_genParticles_*_*'
     )
 )
+
+
+# Keep standalone LHE output suitable for subsequent hadronization.
+def replaceGenEventInfoInOutput(process):
+    commands = []
+    if hasattr(process.genWeights, "produceGenEventInfoCopy") and process.genWeights.produceGenEventInfoCopy.value():
+        commands.append('drop GenEventInfoProduct_generator_*_*')
+    if hasattr(process.lheWeights, "produceLHEEventCopy") and process.lheWeights.produceLHEEventCopy.value():
+        commands.extend((
+            'drop LHEEventProduct_externalLHEProducer_*_*',
+            'drop LHEEventProduct_source_*_*',
+        ))
+
+    for output in process.outputModules_().values():
+        if output.type_() not in ("PoolOutputModule", "TimeoutPoolOutputModule", "RNTupleTempOutputModule"):
+            continue
+        if hasattr(output, "dataset") and hasattr(output.dataset, "dataTier") and output.dataset.dataTier.value() == "LHE":
+            output.outputCommands.append('drop LHEEventProduct_lheWeights_*_*')
+            continue
+        output.outputCommands.extend(commands)
+    return process
